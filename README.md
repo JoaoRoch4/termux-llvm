@@ -1,0 +1,28 @@
+# termux-llvm
+
+O LLVM do Termux (aarch64) compilado no GitHub Actions a partir de uma branch do [`termux-packages`](https://github.com/termux/termux-packages), do mesmo jeito que o CI do próprio Termux faz, para usar uma versão que ainda não chegou ao repositório do Termux.
+
+Criado em 2026-11-29 porque o Termux ainda está no LLVM 21.1.8, e o LLVM 22.1.8 (o mesmo do Fedora) está na branch `llvm-22` do PR [termux/termux-packages#29045](https://github.com/termux/termux-packages/pull/29045), aberto desde março.
+
+## Compilar
+
+```sh
+gh workflow run build.yml -R JoaoRoch4/termux-llvm               # libllvm da branch llvm-22, aarch64
+gh workflow run build.yml -R JoaoRoch4/termux-llvm -f ref=<branch ou commit> -f packages="libllvm"
+```
+
+O `libllvm` gera todos os subpacotes: `clang` (com o `clang-format`, o `clang-tidy` e o `clangd`), `lld`, `llvm`, `llvm-tools`, `libcompiler-rt`, `lldb`, `mlir`, `libpolly`. No CI do Termux, o LLVM com o `flang` levou 4 h 50 num runner de 4 vCPUs; o limite de um job é 6 h. O repositório é público para os minutos serem gratuitos e o runner ter 4 vCPUs.
+
+O resultado é o artifact `llvm-<arch>-<run>`, com os `.deb` e o `SHA256SUMS` (fica 30 dias).
+
+## Usar no celular
+
+Os pacotes **não são instalados**: trocar o `libllvm` do sistema quebraria o Mesa, o Rust e as ferramentas do Qt do Termux, ligados ao `libLLVM.so.21`. O `extract.sh` os desempacota numa pasta própria, ao lado:
+
+```sh
+gh run download <run> -R JoaoRoch4/termux-llvm -D ~/llvm-debs
+./extract.sh ~/llvm-debs/llvm-aarch64-<run>      # no Termux, cria ~/llvm-22
+source ~/llvm-22/env.sh                          # o clang 22 e as ferramentas primeiro no PATH
+```
+
+Quando o Termux publicar a versão, basta um `pkg upgrade` e apagar a pasta.

@@ -1,0 +1,83 @@
+# Builds Termux's LLVM (libllvm and its subpackages: clang, lld, llvm,
+# llvm-tools, libcompiler-rt, lldb, mlir, libpolly) from a termux-packages
+# branch, as Termux's own CI does (.github/workflows/packages.yml there):
+# the package-builder Docker image, dependencies downloaded ready (-I).
+# The .deb files come out as an artifact; extract.sh unpacks them on the
+# phone beside Termux's own LLVM, without replacing it.
+name: Build LLVM for Termux
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: termux-packages branch, tag or commit
+        default: llvm-22
+      packages:
+        description: Packages to build (space separated)
+        default: libllvm
+      arch:
+        description: Target architecture
+        default: aarch64
+        type: choice
+        options: [aarch64, arm, x86_64, i686]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # The runner Termux's CI used for this branch: 4 vCPUs in a public
+    # repository. LLVM with flang took 4 h 50 there; libllvm alone less.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 355
+    steps:
+      - name: Clone termux-packages
+        uses: actions/checkout@v7
+        with:
+          repository: termux/termux-packages
+          ref: ${{ inputs.ref }}
+
+      - name: What is built
+        env:
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          echo "commit: $(git rev-parse HEAD)"
+          for p in $PACKAGES; do
+            grep -H -E '^TERMUX_PKG_(VERSION|REVISION)=' "packages/$p/build.sh"
+          done
+
+      - name: Enable zram
+        uses: ./.github/actions/zram
+        with:
+          algorithm: zstd
+          size: 16G
+          priority: 100
+          device_name: /dev/zram0
+
+      - name: Load Docker image
+        run: ./scripts/run-docker.sh true
+
+      - name: Free disk space
+        run: ./scripts/free-space.sh
+
+      - name: Build
+        env:
+          ARCH: ${{ inputs.arch }}
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          # shellcheck disable=SC2086 # the packages are words
+          ./scripts/run-docker.sh -d ./build-package.sh -I -C -a "$ARCH" $PACKAGES
+
+      - name: Collect the .deb files
+        run: |
+          mkdir -p debs
+          find output -maxdepth 1 -name '*.deb' -exec mv -t debs/ {} +
+          ls -la debs
+          (cd debs && sha256sum *.deb | tee SHA256SUMS)
+
+      - name: Upload
+        uses: actions/upload-artifact@v6
+        with:
+          name: llvm-${{ inputs.arch }}-${{ github.run_id }}
+          path: debs
+          retention-days: 30
