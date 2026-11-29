@@ -1,7 +1,10 @@
 # Builds Termux's LLVM (libllvm and its subpackages: clang, lld, llvm,
-# llvm-tools, libcompiler-rt, lldb, mlir, libpolly) from a termux-packages
-# branch, as Termux's own CI does (.github/workflows/packages.yml there):
-# the package-builder Docker image, dependencies downloaded ready (-I).
+# llvm-tools, libcompiler-rt, lldb, mlir, libpolly) as Termux's own CI does
+# (.github/workflows/packages.yml there): the package-builder Docker image,
+# dependencies downloaded ready (-I). The recipes are termux-packages'
+# master with a pull request's last commits (the version bump) picked on
+# top: an old branch builds against an NDK the current image no longer has
+# (llvm-22 wanted android-ndk-r29, 2026-11-29).
 # The .deb files come out as an artifact; extract.sh unpacks them on the
 # phone beside Termux's own LLVM, without replacing it.
 name: Build LLVM for Termux
@@ -10,8 +13,14 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: termux-packages branch, tag or commit
+        description: termux-packages branch whose last commits are the bump
         default: llvm-22
+      commits:
+        description: How many of its last commits to pick onto master
+        default: '2'
+      base:
+        description: termux-packages branch they are picked onto
+        default: master
       packages:
         description: Packages to build (space separated)
         default: libllvm
@@ -35,7 +44,18 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: termux/termux-packages
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.base }}
+
+      - name: Pick the bump onto it
+        env:
+          REF: ${{ inputs.ref }}
+          COMMITS: ${{ inputs.commits }}
+        run: |
+          [[ $COMMITS =~ ^[1-9][0-9]?$ ]] || { echo "commits: $COMMITS"; exit 1; }
+          git fetch --depth=$((COMMITS + 1)) origin "refs/heads/$REF"
+          git log --oneline -n "$COMMITS" FETCH_HEAD
+          git -c user.name=ci -c user.email=ci@localhost \
+            cherry-pick "FETCH_HEAD~$COMMITS..FETCH_HEAD"
 
       - name: What is built
         env:

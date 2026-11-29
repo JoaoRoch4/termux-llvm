@@ -11,6 +11,8 @@ gh workflow run build.yml -R JoaoRoch4/termux-llvm               # libllvm da br
 gh workflow run build.yml -R JoaoRoch4/termux-llvm -f ref=<branch ou commit> -f packages="libllvm"
 ```
 
+O workflow parte da `master` atual do `termux-packages` e reaplica por cima os últimos commits da branch do PR (`commits`, 2 por padrão: o bump do `libllvm` e o do `flang`): uma branch antiga compila contra um NDK que a imagem Docker de agora não tem mais (a `llvm-22` pedia o `android-ndk-r29` e falhou assim na primeira execução, 2026-11-29).
+
 O `libllvm` gera todos os subpacotes: `clang` (com o `clang-format`, o `clang-tidy` e o `clangd`), `lld`, `llvm`, `llvm-tools`, `libcompiler-rt`, `lldb`, `mlir`, `libpolly`. No CI do Termux, o LLVM com o `flang` levou 4 h 50 num runner de 4 vCPUs; o limite de um job é 6 h. O repositório é público para os minutos serem gratuitos e o runner ter 4 vCPUs.
 
 O resultado é o artifact `llvm-<arch>-<run>`, com os `.deb` e o `SHA256SUMS` (fica 30 dias).
