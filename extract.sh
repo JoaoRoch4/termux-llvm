@@ -9,10 +9,11 @@
 #   ./extract.sh <folder with the .deb files> [target, default ~/llvm-<major>]
 #   source ~/llvm-22/env.sh     # its clang, clang-format… first in PATH
 #
-# The binaries look for libLLVM.so.<major> and libclang-cpp.so.<major>
-# through LD_LIBRARY_PATH (env.sh sets it), which Android's linker reads
-# before the RUNPATH they were built with ($PREFIX/lib); the rest (libc++,
-# zlib, zstd, libxml2…) still comes from Termux.
+# The binaries look for libLLVM.so and libclang-cpp.so (unversioned names)
+# in this folder's lib/ first: their RUNPATH is set to it below, ahead of the
+# $PREFIX/lib they were built with, so they run without env.sh too (an
+# NDK's links to them, termux-patch-ndk.sh); the rest (libc++, zlib, zstd,
+# libxml2…) still comes from Termux.
 set -euo pipefail
 
 debs=${1:?usage: extract.sh <folder with the .deb files> [target]}
@@ -50,6 +51,16 @@ prefix=${PREFIX:-/data/data/com.termux/files/usr}
 for driver in clang clang++ clang-cpp; do
   printf -- '--sysroot=%s\n' "${prefix%/usr}" > "$target/bin/$driver.cfg"
 done
+
+# The binaries need libLLVM.so and libclang-cpp.so, unversioned, and their
+# RUNPATH is $PREFIX/lib, where those names are Termux's own LLVM: started
+# without env.sh (an NDK's ld.lld or llvm-ar, run by CMake or by clang), they
+# would load it and fail to link. This folder's lib/ goes first.
+while IFS= read -r -d '' elf; do
+  [ "$(head -c 4 "$elf" | tail -c 3)" = ELF ] || continue
+  patchelf --print-rpath "$elf" 2>/dev/null | grep -q . || continue
+  patchelf --set-rpath "$target/lib:$prefix/lib" "$elf"
+done < <(find "$target/bin" "$target/lib" -maxdepth 1 -type f -print0)
 
 cat > "$target/env.sh" <<EOF
 # LLVM $version (built by github.com/JoaoRoch4/termux-llvm), ahead of

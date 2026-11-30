@@ -27,4 +27,6 @@ gh run download <run> -R JoaoRoch4/termux-llvm -D ~/llvm-debs
 source ~/llvm-22/env.sh                          # o clang 22 e as ferramentas primeiro no PATH
 ```
 
+O `extract.sh` troca o RUNPATH dos binários para a `lib/` da pasta (antes da `$PREFIX/lib`, onde `libLLVM.so` é a do Termux), então eles rodam também sem o `env.sh`: é assim que o NDK do celular os usa (`~/android-sdk/termux-patch-ndk.sh`, que desde 2026-11-29 põe o clang, o lld e o llvm-ar do `~/llvm-22` no lugar dos do NDK r30).
+
 Quando o Termux publicar a versão, basta um `pkg upgrade` e apagar a pasta.
