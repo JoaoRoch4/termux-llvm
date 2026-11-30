@@ -41,6 +41,16 @@ rm -rf "$target"
 mkdir -p "$target"
 cp -a "$usr"/. "$target"/
 
+# Termux's clang has a sysroot relative to itself (DEFAULT_SYSROOT="../.."):
+# from $PREFIX/bin that is $PREFIX/.., whose usr/ is $PREFIX, with libc++'s
+# headers (usr/include/c++/v1), Bionic's and Android's libraries; from here
+# it would be $HOME/.., which has none of them. Clang reads a <driver>.cfg
+# beside its executable, so these give it Termux's.
+prefix=${PREFIX:-/data/data/com.termux/files/usr}
+for driver in clang clang++ clang-cpp; do
+  printf -- '--sysroot=%s\n' "${prefix%/usr}" > "$target/bin/$driver.cfg"
+done
+
 cat > "$target/env.sh" <<EOF
 # LLVM $version (built by github.com/JoaoRoch4/termux-llvm), ahead of
 # Termux's own: source it in a shell that should use it.
@@ -53,6 +63,6 @@ echo "LLVM $version in $target"
 . "$target/env.sh"
 for tool in clang clang-format clang-tidy clangd ld.lld; do
   if [ -x "$target/bin/$tool" ]; then
-    printf '%-13s %s\n' "$tool" "$("$target/bin/$tool" --version 2>&1 | grep -m1 -i version)"
+    printf '%-13s %s\n' "$tool" "$("$target/bin/$tool" --version 2>&1 | grep -m1 -i -E 'version|^LLD')"
   fi
 done
