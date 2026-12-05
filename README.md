@@ -9,7 +9,12 @@ Criado em 2026-11-29 porque o Termux ainda está no LLVM 21.1.8, e o LLVM 22.1.8
 ```sh
 gh workflow run build.yml -R JoaoRoch4/termux-llvm               # libllvm da branch llvm-22, aarch64
 gh workflow run build.yml -R JoaoRoch4/termux-llvm -f ref=<branch ou commit> -f packages="libllvm"
+# LLVM 23.1.7, o mesmo do rawhide (2026-12-05): a branch llvm-23 (3 commits: os bumps do 22 e o do 23, na 23.1.3) com a versão trocada
+gh workflow run build.yml -R JoaoRoch4/termux-llvm -f ref=llvm-23 -f commits=3 \
+  -f version=23.1.7 -f sha256=dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c
 ```
+
+`version` e `sha256` trocam a versão das receitas do `libllvm` e do `flang` depois dos commits, para compilar uma versão menor mais nova que a da branch (os patches dela valem dentro da mesma versão maior). O SHA-256 é o do `llvm-project-<versão>.src.tar.xz` da release do LLVM (`gh api repos/llvm/llvm-project/releases/tags/llvmorg-<versão> --jq '.assets[] | select(.name | endswith(".src.tar.xz")) | .digest'`).
 
 O workflow parte da `master` atual do `termux-packages` e reaplica por cima os últimos commits da branch do PR (`commits`, 2 por padrão: o bump do `libllvm` e o do `flang`): uma branch antiga compila contra um NDK que a imagem Docker de agora não tem mais (a `llvm-22` pedia o `android-ndk-r29` e falhou assim na primeira execução, 2026-11-29).
 
