@@ -2,7 +2,7 @@ diff --git a/packages/libllvm/build.sh b/packages/libllvm/build.sh
 index 9542e8b..86374a4 100644
 --- a/packages/libllvm/build.sh
 +++ b/packages/libllvm/build.sh
-@@ -115,6 +115,16 @@ termux_step_pre_configure() {
+@@ -115,6 +115,19 @@ termux_step_pre_configure() {
  	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_ENABLE_PROJECTS=$llvm_projects"
  	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_ENABLE_RUNTIMES=$llvm_runtimes"
  
@@ -12,14 +12,17 @@ index 9542e8b..86374a4 100644
 +	# compiler-rt names the builtins without the -android suffix the driver
 +	# looks for, and every link in the runtimes' configure fails (Threads not
 +	# found, openmp). As Termux's own CMake projects are configured.
-+	local llvm_android_system="-DCMAKE_SYSTEM_NAME=Android;-DCMAKE_SYSTEM_VERSION=$TERMUX_PKG_API_LEVEL;-DCMAKE_ANDROID_STANDALONE_TOOLCHAIN=$TERMUX_STANDALONE_TOOLCHAIN"
++	# With Android and no CMAKE_SYSTEM_PROCESSOR, CMake picks the armeabi ABI
++	# and -march=armv5te, which clang refuses: every check failed (run
++	# 47561264106). The processor as termux_step_configure_cmake gives it.
++	local llvm_android_system="-DCMAKE_SYSTEM_NAME=Android;-DCMAKE_SYSTEM_VERSION=$TERMUX_PKG_API_LEVEL;-DCMAKE_SYSTEM_PROCESSOR=${TERMUX_ARCH/#arm/armv7-a};-DCMAKE_ANDROID_STANDALONE_TOOLCHAIN=$TERMUX_STANDALONE_TOOLCHAIN"
 +	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DBUILTINS_CMAKE_ARGS=$llvm_android_system"
 +	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DRUNTIMES_CMAKE_ARGS=$llvm_android_system"
 +
  	# see CMakeLists.txt and tools/clang/CMakeLists.txt
  	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_TARGET_ARCH=$llvm_target_arch"
  	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_HOST_TRIPLE=$llvm_default_target_triple"
-@@ -125,6 +135,20 @@ termux_step_pre_configure() {
+@@ -125,6 +138,20 @@ termux_step_pre_configure() {
  termux_step_post_configure() {
  	TERMUX_PKG_SRCDIR="$TERMUX_SRCDIR_SAVE"
  	unset TERMUX_SRCDIR_SAVE
