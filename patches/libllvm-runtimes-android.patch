@@ -1,0 +1,42 @@
+diff --git a/packages/libllvm/build.sh b/packages/libllvm/build.sh
+index 9542e8b..86374a4 100644
+--- a/packages/libllvm/build.sh
++++ b/packages/libllvm/build.sh
+@@ -115,6 +115,16 @@ termux_step_pre_configure() {
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_ENABLE_PROJECTS=$llvm_projects"
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_ENABLE_RUNTIMES=$llvm_runtimes"
+ 
++	# The builtins and the runtimes are external CMake projects, which take
++	# the host's system (Linux) unless CMAKE_SYSTEM_NAME is in their arguments
++	# (llvm/cmake/modules/LLVMExternalProjectUtils.cmake). Not Android,
++	# compiler-rt names the builtins without the -android suffix the driver
++	# looks for, and every link in the runtimes' configure fails (Threads not
++	# found, openmp). As Termux's own CMake projects are configured.
++	local llvm_android_system="-DCMAKE_SYSTEM_NAME=Android;-DCMAKE_SYSTEM_VERSION=$TERMUX_PKG_API_LEVEL;-DCMAKE_ANDROID_STANDALONE_TOOLCHAIN=$TERMUX_STANDALONE_TOOLCHAIN"
++	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DBUILTINS_CMAKE_ARGS=$llvm_android_system"
++	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DRUNTIMES_CMAKE_ARGS=$llvm_android_system"
++
+ 	# see CMakeLists.txt and tools/clang/CMakeLists.txt
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_TARGET_ARCH=$llvm_target_arch"
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_HOST_TRIPLE=$llvm_default_target_triple"
+@@ -125,6 +135,20 @@ termux_step_pre_configure() {
+ termux_step_post_configure() {
+ 	TERMUX_PKG_SRCDIR="$TERMUX_SRCDIR_SAVE"
+ 	unset TERMUX_SRCDIR_SAVE
++
++	# The runtimes are compiled with -resource-dir set to this build's clang
++	# (LLVMExternalProjectUtils.cmake), so what the NDK's clang finds in its
++	# own resource dir must be there too: libunwind.a, which compiler-rt's
++	# sanitizers link (compiler-rt-CMakeLists.txt.patch). Only in the build
++	# tree: no install rule takes it.
++	local ndk_resource_dir ndk_unwind
++	ndk_resource_dir="$($CC -print-resource-dir)"
++	ndk_unwind="$($CC -print-file-name=libunwind.a)"
++	if [[ "$ndk_unwind" == "$ndk_resource_dir"/* ]]; then
++		local llvm_unwind="$TERMUX_PKG_BUILDDIR/lib/clang/${TERMUX_PKG_VERSION%%.*}/${ndk_unwind#"$ndk_resource_dir"/}"
++		mkdir -p "$(dirname "$llvm_unwind")"
++		cp "$ndk_unwind" "$llvm_unwind"
++	fi
+ }
+ 
+ # shellcheck disable=SC2031

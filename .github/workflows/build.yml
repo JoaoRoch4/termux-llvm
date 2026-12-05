@@ -52,6 +52,13 @@ jobs:
           repository: termux/termux-packages
           ref: ${{ inputs.base }}
 
+      # This repository's own files (patches/), in a folder of the
+      # termux-packages checkout, which the first checkout cleaned.
+      - name: Clone termux-llvm
+        uses: actions/checkout@v7
+        with:
+          path: termux-llvm
+
       - name: Pick the bump onto it
         env:
           REF: ${{ inputs.ref }}
@@ -81,6 +88,22 @@ jobs:
               -e "s/^TERMUX_PKG_SHA256=.*/TERMUX_PKG_SHA256=$SHA256/" \
               -e '/^TERMUX_PKG_REVISION=/d' "$f"
           done
+
+      # LLVM 23 builds compiler-rt and openmp as runtimes (openmp as a project
+      # is a fatal error there): external CMake projects that take the host's
+      # system unless told, and every link of the runtimes' configure failed
+      # (run 47543486015, 2026-12-05: "Could NOT find Threads"). The patch
+      # gives them Android's, as Termux's own CMake projects have it, and the
+      # NDK's libunwind.a in the resource dir they link against
+      # (patches/libllvm-runtimes-android.patch). Only for a recipe with
+      # runtimes: llvm-22 has none.
+      - name: The runtimes for Android
+        run: |
+          if grep -q -- '-DLLVM_ENABLE_RUNTIMES' packages/libllvm/build.sh; then
+            git apply --verbose termux-llvm/patches/libllvm-runtimes-android.patch
+          else
+            echo "no runtimes in packages/libllvm/build.sh: the patch is not needed"
+          fi
 
       - name: What is built
         env:
@@ -112,6 +135,24 @@ jobs:
         run: |
           # shellcheck disable=SC2086 # the packages are words
           ./scripts/run-docker.sh -d ./build-package.sh -I -C -a "$ARCH" $PACKAGES
+
+      # What a failed build leaves for the next fix, read in the builder's
+      # container: the build's clang resource dir (what the runtimes link
+      # against) and the failed checks of the external projects' configures
+      # (builtins, runtimes). Never fails itself.
+      - name: The runtimes' configure logs
+        if: failure()
+        run: |
+          docker exec termux-package-builder bash -c '
+            b=/home/builder/.termux-build/libllvm/build
+            echo "== $b/lib/clang"
+            find "$b/lib/clang" -maxdepth 5 -not -path "*/include/*" 2>/dev/null | head -80
+            find "$b" -path "*CMakeFiles/CMakeConfigureLog.yaml" 2>/dev/null |
+              grep -E "builtins|runtimes" | while read -r log; do
+                echo "== $log"
+                grep -n -B3 -A30 -E "exitCode: [1-9]" "$log" | head -200
+              done
+          ' || true
 
       - name: Collect the .deb files
         run: |

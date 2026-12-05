@@ -22,6 +22,10 @@ O `libllvm` gera todos os subpacotes: `clang` (com o `clang-format`, o `clang-ti
 
 O resultado é o artifact `llvm-<arch>-<run>`, com os `.deb` e o `SHA256SUMS` (fica 30 dias).
 
+### Os runtimes no LLVM 23
+
+No LLVM 23, o `openmp` só existe como runtime, e a receita da `llvm-23` compila o `compiler-rt` e o `openmp` assim. Eles viram projetos CMake externos, que usam o sistema do host (Linux) se ninguém disser outro. O compiler-rt então gerava as builtins sem o sufixo `-android`, e todo link do configure dos runtimes falhava (a execução 47543486015: `Could NOT find Threads`). O `patches/libllvm-runtimes-android.patch`, aplicado só a uma receita com runtimes, passa a eles o sistema Android, como o Termux configura os próprios projetos CMake. Ele também copia a `libunwind.a` do NDK para a pasta de recursos do clang do build, onde os runtimes linkam. Se o build falhar, o passo "The runtimes' configure logs" mostra essa pasta e os testes do configure que falharam.
+
 ## Usar no celular
 
 Os pacotes **não são instalados**: trocar o `libllvm` do sistema quebraria o Mesa, o Rust e as ferramentas do Qt do Termux, ligados ao `libLLVM.so.21`. O `extract.sh` os desempacota numa pasta própria, ao lado:
